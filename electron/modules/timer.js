@@ -19,7 +19,17 @@ class TimerManager {
     }
 
     displayRemainingSeconds() {
-        return this.situateUntil ? Math.max(0, Math.ceil((this.situateUntil - Date.now()) / 1000)) : this.timeRemainingSeconds();
+        return this.timeRemainingSeconds();
+    }
+
+    // Each new Situate pass sets the timer once; after that it's an ordinary timer.
+    // The applied end time is saved so relaunching Cactus mid-pass doesn't reset edits.
+    applySituatePass(until, now = Date.now()) {
+        if (!until || until === this.state.situateAppliedUntil) return false;
+        this.state.situateAppliedUntil = until;
+        this.startTimerSeconds(Math.ceil((until - now) / 1000));
+        this.stateManager.saveData?.();
+        return true;
     }
 
     timeRemainingSeconds() {

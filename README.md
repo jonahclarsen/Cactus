@@ -113,8 +113,7 @@ The data includes:
 ## Balance Situate
 
 When Balance publishes a night pass to `~/.local/share/balance-situate/status.json`,
-Cactus shows its remaining time. It reads only this Situate status file; it cannot
-read planner data, extend a pass, or turn a mode off. The normal timer continues
-underneath and returns when the pass ends. Missing or stale status restores the
-normal timer. When Touch grass's 5-minute heads-up arrives, Cactus starts a
+Cactus sets its timer to the pass's remaining time once; after that it is an
+ordinary timer you can pause, edit or replace. It reads only this Situate status
+file; it cannot read planner data, extend a pass, or turn a mode off. When Touch grass's 5-minute heads-up arrives, Cactus starts a
 5-minute timer. No shell hook or network service is needed.

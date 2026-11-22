@@ -93,7 +93,7 @@ class TrayManager {
         const trayTitle = showZeroAlert ? '' : String(minutesLeft);
         try { this.tray.setTitle(trayTitle); } catch { }
 
-        this.tray.setToolTip(`${this.timerManager.situateUntil ? "Situate" : "Timer"}: ${minutesLeft} minutes remaining`);
+        this.tray.setToolTip(`Timer: ${minutesLeft} minutes remaining`);
     }
 
     renderTrayImage(minutesLeft, showZeroAlert, cb) {

@@ -63,7 +63,7 @@ app.whenReady().then(() => {
     shortcutManager.load(stateManager.settings.shortcuts);
     setupIpcHandlers(stateManager, timerManager, windowManager, trayManager, shortcutManager);
     situateReader.start(
-        until => { timerManager.situateUntil = until; timerManager.onTick?.(); },
+        until => timerManager.applySituatePass(until),
         () => timerManager.startTimerSeconds(5 * 60),
     );
 });

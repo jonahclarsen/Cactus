@@ -122,14 +122,17 @@ test('subtracting to zero notifies listeners when the timer ends', () => {
     assert.equal(ticks, 1);
 });
 
-test('Situate display overlays a pass without changing the underlying timer', () => {
+test('a Situate pass sets the timer once and then leaves it editable', () => {
     const timer=createTimer();
-    timer.manager.situateUntil=160000;
-    assert.equal(timer.manager.displayRemainingSeconds(),60);
-    assert.equal(timer.manager.timeRemainingSeconds(),480);
-    timer.elapse(30000);
-    assert.equal(timer.manager.displayRemainingSeconds(),30);
-    assert.equal(timer.manager.timeRemainingSeconds(),450);
-    timer.manager.situateUntil=null;
-    assert.equal(timer.manager.displayRemainingSeconds(),450);
+    assert.equal(timer.manager.applySituatePass(160000),true);
+    assert.equal(timer.manager.timeRemainingSeconds(),60);
+    timer.manager.extendTimer(300);
+    timer.elapse(1000);
+    assert.equal(timer.manager.applySituatePass(160000),false);
+    assert.equal(timer.manager.timeRemainingSeconds(),359);
+    timer.manager.pauseTimer();
+    assert.equal(timer.manager.state.timer.running,false);
+    assert.equal(timer.manager.applySituatePass(null),false);
+    assert.equal(timer.manager.applySituatePass(400000),true);
+    assert.equal(timer.manager.timeRemainingSeconds(),299);
 });
