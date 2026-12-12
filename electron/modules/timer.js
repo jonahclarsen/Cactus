@@ -1,5 +1,8 @@
 const { shell } = require('electron');
 
+const IDLE_THRESHOLD_SECONDS = 60;
+const RESTART_AFTER_IDLE_SECONDS = 5 * 60;
+
 class TimerManager {
     constructor(stateManager, soundPlayer = null) {
         this.stateManager = stateManager;
@@ -76,15 +79,45 @@ class TimerManager {
         scheduleNext();
     }
 
-    startTicking() {
+    updateActivity(idleSeconds, unavailable = false) {
+        const timer = this.state.timer;
+        const lastInputAt = Date.now() - idleSeconds * 1000;
+        if (unavailable || idleSeconds >= IDLE_THRESHOLD_SECONDS) {
+            if (timer.idleSince == null) {
+                timer.idleSince = lastInputAt;
+                this.freezeTimer();
+                this.onTick?.();
+                this.stateManager.saveData();
+            }
+            return;
+        }
+
+        const restart = timer.idleSince != null
+            && lastInputAt - timer.idleSince > RESTART_AFTER_IDLE_SECONDS * 1000;
+        timer.idleSince = null;
+        if (timer.manuallyPaused) return;
+
+        if (restart || (!timer.running && !timer.remainingSeconds)) {
+            this.startTimer(false);
+        } else if (!timer.running) {
+            this.resumeTimer();
+        }
+    }
+
+    startTicking(checkActivity) {
         if (this.tickInterval) clearInterval(this.tickInterval);
+        const timer = this.state.timer;
+        if (timer.running && timer.endTs <= Date.now()) {
+            this.freezeTimer();
+        }
+        checkActivity();
         this.tickInterval = setInterval(() => {
+            checkActivity();
             if (this.state.timer.running) {
                 const rem = this.timeRemainingSeconds();
                 const lastRem = this.state.timer.remainingSeconds;
                 this.state.timer.remainingSeconds = rem;
-                const ended = rem <= 0;
-                if (ended) {
+                if (this.state.timer.endTs <= Date.now()) {
                     this.state.timer.running = false;
                     this.state.timer.endTs = 0;
                     this.state.lastEnded = {
@@ -98,11 +131,9 @@ class TimerManager {
                     } else {
                         try { shell.beep(); } catch { }
                     }
-                    // Flush to disk soon after end
-                    setTimeout(() => this.stateManager.saveData(), 250);
-                }
-                // Ending must always notify: subtracting to zero leaves rem unchanged.
-                if ((ended || lastRem !== rem) && this.onTick) {
+                    this.startTimer(!this.state.timer.isBreak);
+                    this.stateManager.saveData();
+                } else if (lastRem !== rem && this.onTick) {
                     this.onTick();
                 }
             }
@@ -117,34 +148,37 @@ class TimerManager {
     }
 
     startTimerSeconds(seconds, isBreak = false) {
-        this.state.timer.isBreak = !!isBreak;
-        this.state.timer.running = true;
-        this.state.timer.remainingSeconds = Math.max(0, Math.floor(seconds));
-        this.state.timer.initialSeconds = this.state.timer.remainingSeconds;
-        this.state.timer.endTs = Date.now() + this.state.timer.remainingSeconds * 1000;
+        const timer = this.state.timer;
+        timer.isBreak = !!isBreak;
+        timer.manuallyPaused = false;
+        timer.running = timer.idleSince == null;
+        timer.remainingSeconds = Math.max(0, Math.floor(seconds));
+        timer.initialSeconds = timer.remainingSeconds;
+        timer.endTs = timer.running ? Date.now() + timer.remainingSeconds * 1000 : 0;
         this.state.lastEnded = null;
         if (this.onTick) this.onTick();
     }
 
     stopTimer() {
-        this.state.timer.running = false;
-        this.state.timer.endTs = 0;
-        if (this.onTick) this.onTick();
+        this.pauseTimer();
     }
 
     pauseTimer() {
-        // Pause only if currently running
+        this.state.timer.manuallyPaused = true;
+        this.freezeTimer();
+        this.onTick?.();
+    }
+
+    freezeTimer() {
         if (!this.state.timer.running) return;
-        this.state.timer.remainingSeconds = this.timeRemainingSeconds();
+        this.state.timer.remainingSeconds = Math.max(0, Math.ceil((this.state.timer.endTs - Date.now()) / 1000));
         this.state.timer.running = false;
         this.state.timer.endTs = 0;
-        // Keep initialSeconds as-is so progress visuals remain consistent
-        if (this.onTick) this.onTick();
     }
 
     resumeTimer() {
-        // Resume only if currently paused with time remaining
-        if (this.state.timer.running) return;
+        this.state.timer.manuallyPaused = false;
+        if (this.state.timer.running || this.state.timer.idleSince != null) return;
         const next = Math.max(0, this.state.timer.remainingSeconds || 0);
         if (next <= 0) return;
         this.state.timer.endTs = Date.now() + next * 1000;
@@ -169,7 +203,8 @@ class TimerManager {
             this.state.timer.remainingSeconds = next;
             // If timer had ended (lastEnded set) and user extends, auto-resume.
             // If it's just paused (no lastEnded), stay paused.
-            if (next > 0 && this.state.lastEnded) {
+            if (next > 0 && this.state.lastEnded
+                && !this.state.timer.manuallyPaused && this.state.timer.idleSince == null) {
                 this.state.timer.endTs = Date.now() + next * 1000;
                 this.state.timer.running = true;
                 if (!this.state.timer.initialSeconds) this.state.timer.initialSeconds = next;

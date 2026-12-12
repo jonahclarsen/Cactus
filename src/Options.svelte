@@ -71,30 +71,31 @@
         }
     }
 
-    function persistOptions() {
-        const snapshot = JSON.parse(JSON.stringify(editingSettings));
-        api.saveSettings(snapshot).catch((error) => {
+    function persistOptions(changes) {
+        api.saveSettings(changes).catch((error) => {
             console.error("Could not save options:", error);
         });
     }
 
     function chooseTheme(theme) {
         editingSettings = { ...editingSettings, theme };
-        persistOptions();
+        persistOptions({ theme });
     }
 
     function chooseTraySymbol(traySymbol) {
         editingSettings = { ...editingSettings, traySymbol };
-        persistOptions();
+        persistOptions({ traySymbol });
     }
 
-    function updateDuration(duration, event) {
-        const value = Math.max(1, Number(event.currentTarget.value) || 1);
+    function updateBreakLength(event) {
+        const input = event.currentTarget;
+        const breakMinutes = Math.max(1, input.valueAsNumber || 1);
+        input.value = breakMinutes;
         editingSettings = {
             ...editingSettings,
-            durations: { ...editingSettings.durations, [duration]: value },
+            durations: { ...editingSettings.durations, breakMinutes },
         };
-        persistOptions();
+        persistOptions({ durations: { breakMinutes } });
     }
 
     function updateSoundVolume(event) {
@@ -102,7 +103,7 @@
             ...editingSettings,
             soundVolume: Number(event.currentTarget.value),
         };
-        persistOptions();
+        persistOptions({ soundVolume: editingSettings.soundVolume });
     }
 
     function closeOptions() {
@@ -144,28 +145,15 @@
         </div>
 
         <div class="section">
-            <h3>Timer Settings</h3>
-            <div class="field-row">
-                <div class="field half">
-                    <label for="work-length">Work length (minutes)</label>
-                    <input
-                        id="work-length"
-                        type="number"
-                        min="1"
-                        value={editingSettings.durations.workMinutes}
-                        on:change={(event) => updateDuration("workMinutes", event)}
-                    />
-                </div>
-                <div class="field half">
-                    <label for="break-length">Break length (minutes)</label>
-                    <input
-                        id="break-length"
-                        type="number"
-                        min="1"
-                        value={editingSettings.durations.breakMinutes}
-                        on:change={(event) => updateDuration("breakMinutes", event)}
-                    />
-                </div>
+            <div class="field">
+                <label for="break-length">Break length (minutes)</label>
+                <input
+                    id="break-length"
+                    type="number"
+                    min="1"
+                    value={editingSettings.durations.breakMinutes}
+                    on:change={updateBreakLength}
+                />
             </div>
         </div>
 
@@ -538,16 +526,6 @@
 
     .field {
         margin: 4px 0;
-    }
-
-    .field-row {
-        display: flex;
-        gap: 8px;
-    }
-
-    .field.half {
-        flex: 1;
-        min-width: 0;
     }
 
     input {

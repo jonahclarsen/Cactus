@@ -158,6 +158,7 @@ class StateManager {
         this.settings = {
             ...this.settings,
             ...nextSettings,
+            durations: { ...this.settings.durations, ...nextSettings.durations },
             theme: normalizeThemeKey(nextSettings.theme ?? this.settings.theme),
         };
 

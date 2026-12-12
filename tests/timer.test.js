@@ -6,11 +6,13 @@ const vm = require('node:vm');
 
 const timerSource = readFileSync(path.join(__dirname, '../electron/modules/timer.js'), 'utf8');
 
-function createTimer() {
+function createTimer({ idleSeconds: initialIdleSeconds = 0 } = {}) {
     let now = 100000;
     let tick;
     let sounds = 0;
     let ends = 0;
+    let idleSeconds = initialIdleSeconds;
+    let unavailable = false;
     const context = {
         module: { exports: {} },
         require: (name) => {
@@ -24,7 +26,6 @@ function createTimer() {
             return 1;
         },
         clearInterval() {},
-        setTimeout() {},
     };
     vm.runInNewContext(timerSource, context);
     const manager = new context.module.exports.TimerManager({
@@ -33,12 +34,15 @@ function createTimer() {
         saveData() {},
     }, { playTimerEndSound() { sounds++; } });
     manager.onEnd = () => ends++;
-    manager.startTimer(false);
-    manager.startTicking();
+    manager.startTicking(() => manager.updateActivity(idleSeconds, unavailable));
     return {
         manager,
         elapse(ms) { now += ms; },
         tick() { tick(); },
+        setActivity(seconds, isUnavailable = false) {
+            idleSeconds = seconds;
+            unavailable = isUnavailable;
+        },
         get sounds() { return sounds; },
         get ends() { return ends; },
     };
@@ -73,7 +77,7 @@ test('adding during the zero grace period cancels completion without losing time
     assert.equal(timer.manager.state.lastEnded, null);
 });
 
-test('manual zero still completes on the next one-second tick, exactly once', () => {
+test('manual zero completes on the next tick and starts a break', () => {
     const timer = createTimer();
     timer.manager.extendTimer(-600);
     assert.equal(timer.sounds, 0);
@@ -82,12 +86,14 @@ test('manual zero still completes on the next one-second tick, exactly once', ()
     timer.tick();
     assert.equal(timer.sounds, 1);
     assert.equal(timer.ends, 1);
-    assert.equal(timer.manager.state.timer.running, false);
+    assert.equal(timer.manager.state.timer.running, true);
+    assert.equal(timer.manager.state.timer.isBreak, true);
+    assert.equal(timer.manager.timeRemainingSeconds(), 180);
     timer.elapse(1000);
     timer.tick();
     assert.equal(timer.sounds, 1);
     timer.manager.extendTimer(300);
-    assert.equal(timer.manager.timeRemainingSeconds(), 300);
+    assert.equal(timer.manager.timeRemainingSeconds(), 479);
     assert.equal(timer.manager.state.timer.running, true);
     assert.equal(timer.manager.state.lastEnded, null);
 });
@@ -118,8 +124,88 @@ test('subtracting to zero notifies listeners when the timer ends', () => {
     ticks = 0;
     timer.tick();
     assert.equal(timer.ends, 1);
-    assert.ok(timer.manager.state.lastEnded);
+    assert.equal(timer.manager.state.timer.isBreak, true);
     assert.equal(ticks, 1);
+});
+
+test('launch starts a Pomodoro and both phases repeat with one alert per transition', () => {
+    const timer = createTimer();
+    assert.equal(timer.manager.timeRemainingSeconds(), 480);
+    timer.elapse(479500);
+    timer.tick();
+    assert.equal(timer.ends, 0);
+    timer.elapse(500);
+    timer.tick();
+    assert.equal(timer.manager.state.timer.isBreak, true);
+    assert.equal(timer.manager.timeRemainingSeconds(), 180);
+    timer.elapse(180000);
+    timer.tick();
+    assert.equal(timer.manager.state.timer.isBreak, false);
+    assert.equal(timer.manager.timeRemainingSeconds(), 480);
+    assert.equal(timer.ends, 2);
+    assert.equal(timer.sounds, 2);
+});
+
+test('five minutes away preserves the current phase and its remaining time', () => {
+    const timer = createTimer();
+    timer.manager.startTimer(true);
+    timer.elapse(60000);
+    timer.setActivity(60);
+    timer.tick();
+    assert.equal(timer.manager.state.timer.running, false);
+    assert.equal(timer.manager.timeRemainingSeconds(), 120);
+    timer.elapse(240000);
+    timer.setActivity(0);
+    timer.tick();
+    assert.equal(timer.manager.state.timer.running, true);
+    assert.equal(timer.manager.state.timer.isBreak, true);
+    assert.equal(timer.manager.timeRemainingSeconds(), 120);
+    assert.equal(timer.sounds, 0);
+});
+
+test('more than five minutes away starts a fresh Pomodoro upon return', () => {
+    const timer = createTimer();
+    timer.manager.startTimer(true);
+    timer.elapse(60000);
+    timer.setActivity(60);
+    timer.tick();
+    timer.elapse(241000);
+    timer.setActivity(301);
+    timer.tick();
+    assert.equal(timer.manager.state.timer.running, false);
+    timer.setActivity(0);
+    timer.tick();
+    assert.equal(timer.manager.state.timer.isBreak, false);
+    assert.equal(timer.manager.timeRemainingSeconds(), 480);
+    assert.equal(timer.sounds, 0);
+});
+
+test('a locked or sleeping computer pauses immediately', () => {
+    const timer = createTimer();
+    timer.elapse(10000);
+    timer.setActivity(0, true);
+    timer.tick();
+    assert.equal(timer.manager.state.timer.running, false);
+    timer.elapse(20000);
+    timer.setActivity(0);
+    timer.tick();
+    assert.equal(timer.manager.timeRemainingSeconds(), 470);
+});
+
+test('launch while away waits for input and a manual pause survives AFK', () => {
+    const timer = createTimer({ idleSeconds: 120 });
+    assert.ok(!timer.manager.state.timer.running);
+    timer.setActivity(0);
+    timer.tick();
+    assert.equal(timer.manager.timeRemainingSeconds(), 480);
+    timer.manager.pauseTimer();
+    timer.elapse(60000);
+    timer.setActivity(60);
+    timer.tick();
+    timer.elapse(241000);
+    timer.setActivity(0);
+    timer.tick();
+    assert.equal(timer.manager.state.timer.running, false);
 });
 
 test('a Situate pass sets the timer once and then leaves it editable', () => {

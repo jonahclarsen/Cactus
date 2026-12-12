@@ -51,8 +51,10 @@ I created this app because I couldn't find a Pomodoro solution I really liked - 
 
 - **Start Work Timer**: Click "🍅 Start Pomodoro" to begin a work session
 - **Take a Break**: Click "🌿 Start Break" to start a break timer
-- **Pause/Resume**: Click the timer link to pause or resume
-- **Stop Timer**: The timer stops automatically when it reaches zero
+- **Automatic cycle**: Cactus starts a Pomodoro when you're active and switches between work and breaks when each timer ends.
+- **Away from the computer**: The timer pauses after one minute without input, or immediately when the computer locks or sleeps. Returning within five minutes resumes the timer. A longer absence starts a fresh Pomodoro.
+- **Pause/Resume**: Click the timer link to pause until you're ready to resume.
+- **Pomodoro length**: Change the length of future Pomodoros on the main screen.
 
 ### Time Extensions
 
@@ -80,7 +82,7 @@ Press `o` or click "Options" to access settings:
 - Enable Launch at login on macOS (release app only)
 - Select color theme
 - Select a cactus or heart menu bar symbol
-- Set work/break durations
+- Set break duration
 - Open data folder
 
 ## 🏗️ Technical Details

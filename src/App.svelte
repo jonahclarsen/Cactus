@@ -38,6 +38,18 @@
         showOptions = true;
     }
 
+    async function updateWorkLength(event) {
+        const input = event.currentTarget;
+        const workMinutes = Math.max(1, input.valueAsNumber || 1);
+        input.value = workMinutes;
+        try {
+            await api.saveSettings({ durations: { workMinutes } });
+        } catch (error) {
+            input.value = settings.durations.workMinutes;
+            console.error("Could not save Pomodoro length:", error);
+        }
+    }
+
     function togglePlayPause() {
         const running = !!state?.timer?.running;
         const remaining = state?.timer?.remainingSeconds || 0;
@@ -103,6 +115,20 @@
         <div class="main-content">
             <TimerDisplay {state} {crayon} />
             <TimerControls {state} {api} bind:hasEnded />
+            <label class="work-length" for="work-length">
+                Pomodoro length
+                <input
+                    id="work-length"
+                    type="number"
+                    min="1"
+                    value={settings.durations.workMinutes}
+                    on:change={updateWorkLength}
+                    on:keydown={(event) => {
+                        if (event.key === "Enter") event.currentTarget.blur();
+                    }}
+                />
+                min
+            </label>
             <div class="bottom-controls">
                 <button
                     type="button"
@@ -146,7 +172,7 @@
 
     .root {
         width: 310px;
-        height: 340px;
+        height: 384px;
         padding: 14px;
         background: var(--bg);
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
@@ -174,6 +200,30 @@
         display: flex;
         justify-content: center;
         align-items: center;
+    }
+
+    .work-length {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--muted);
+        font-size: 13px;
+    }
+
+    .work-length input {
+        width: 68px;
+        box-sizing: border-box;
+        padding: 5px 6px;
+        border: 2px solid var(--stroke);
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--ink);
+        font: inherit;
+    }
+
+    .work-length input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
     }
 
     .link {

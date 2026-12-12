@@ -1,4 +1,4 @@
-const { app, globalShortcut } = require('electron');
+const { app, globalShortcut, powerMonitor } = require('electron');
 
 const { StateManager } = require('./modules/state');
 const { TimerManager } = require('./modules/timer');
@@ -39,10 +39,6 @@ app.whenReady().then(() => {
     const tray = trayManager.createTray();
     windowManager.setTray(tray);
 
-    // Start timer systems
-    timerManager.startTicking();
-    timerManager.startMinuteTracking();
-
     const startWorkIfNeeded = () => {
         // Preserve work sessions with time left, including paused sessions.
         if (!timerManager.state.timer.isBreak && timerManager.timeRemainingSeconds() > 0) {
@@ -62,6 +58,31 @@ app.whenReady().then(() => {
     });
     shortcutManager.load(stateManager.settings.shortcuts);
     setupIpcHandlers(stateManager, timerManager, windowManager, trayManager, shortcutManager);
+
+    let suspended = false;
+    let locked = powerMonitor.getSystemIdleState(60) === 'locked';
+    const checkActivity = () => {
+        timerManager.updateActivity(powerMonitor.getSystemIdleTime(), suspended || locked);
+    };
+    powerMonitor.on('suspend', () => {
+        suspended = true;
+        checkActivity();
+    });
+    powerMonitor.on('resume', () => {
+        suspended = false;
+        checkActivity();
+    });
+    powerMonitor.on('lock-screen', () => {
+        locked = true;
+        checkActivity();
+    });
+    powerMonitor.on('unlock-screen', () => {
+        locked = false;
+        checkActivity();
+    });
+    timerManager.startTicking(checkActivity);
+    timerManager.startMinuteTracking();
+
     situateReader.start(
         until => timerManager.applySituatePass(until),
         () => timerManager.startTimerSeconds(5 * 60),
