@@ -45,6 +45,14 @@ I created this app because I couldn't find a Pomodoro solution I really liked - 
    pnpm run build
    ```
 
+5. **Keep it running (macOS, optional)**
+   ```bash
+   ./scripts/install-launch-agent.sh
+   ```
+   Builds Cactus, installs it to `~/Applications`, and adds a LaunchAgent that starts it at login
+   and restarts it if it exits. Quit from Options stops it until you open it again or log in.
+   Logs go to `~/Library/Logs/Cactus`. Remove the agent with `./scripts/uninstall-launch-agent.sh`.
+
 ## 🎮 Usage
 
 ### Basic Operations

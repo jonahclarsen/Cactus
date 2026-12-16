@@ -1,4 +1,5 @@
 const { app, ipcMain, shell } = require('electron');
+const launchAgent = require('./launch-agent');
 
 function setupIpcHandlers(stateManager, timerManager, windowManager, trayManager, shortcutManager) {
 
@@ -36,7 +37,7 @@ function setupIpcHandlers(stateManager, timerManager, windowManager, trayManager
 
     // Read from macOS so changes made in System Settings stay authoritative.
     ipcMain.handle('cactus:get-login-settings', () => ({
-        supported: process.platform === 'darwin',
+        supported: process.platform === 'darwin' && !launchAgent.isSupervised(),
         available: process.platform === 'darwin' && app.isPackaged,
         openAtLogin: process.platform === 'darwin' && app.isPackaged
             ? app.getLoginItemSettings().openAtLogin
@@ -122,7 +123,12 @@ function setupIpcHandlers(stateManager, timerManager, windowManager, trayManager
     });
 
     ipcMain.handle('cactus:quit', () => {
-        const { app } = require('electron');
+        if (launchAgent.isSupervised()) {
+            // Otherwise launchd would restart Cactus right away.
+            stateManager.saveData();
+            launchAgent.stopAgent();
+            return;
+        }
         app.quit();
     });
 }
